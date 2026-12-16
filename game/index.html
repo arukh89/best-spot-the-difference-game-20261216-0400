@@ -4,70 +4,70 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2242%22 fill=%22%23ffd98a%22/></svg>">
-<title>Painterly Pairs — spot the difference</title>
+<title>Valley Twins — spot the difference in six painted places</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
   body {
     font-family: Georgia, 'Times New Roman', serif;
-    background: radial-gradient(1200px 700px at 70% -10%, #4a3550, #241a2e 60%, #171021);
-    color: #f5ead2; min-height: 100vh; padding: 14px 18px;
+    background: radial-gradient(1200px 720px at 72% -12%, #ffe9b8, #f7d9a0 42%, #e8b877 78%, #d99a5c);
+    color: #4a3520; min-height: 100vh; padding: 14px 18px;
   }
   header { display: flex; align-items: center; gap: 22px; max-width: 1280px; margin: 0 auto 10px; }
-  .brand { font-size: 30px; font-weight: 700; color: #ffd98a; letter-spacing: .4px; }
+  .brand { font-size: 31px; font-weight: 700; color: #7a4a16; letter-spacing: .4px; }
   .scene-title { flex: 1; text-align: center; }
-  #sceneName { font-size: 24px; font-weight: 700; }
-  #sceneSub { font-size: 14px; color: #cbb894; }
+  #sceneName { font-size: 25px; font-weight: 700; color: #5d3c14; }
+  #sceneSub { font-size: 14px; color: #8a6535; }
   .stat { text-align: center; min-width: 76px; }
-  .stat label { font-size: 11px; letter-spacing: 2px; color: #cbb894; }
-  .stat div { font-size: 30px; font-weight: 700; }
-  #streak { color: #ffd98a; }
+  .stat label { font-size: 11px; letter-spacing: 2px; color: #8a6535; }
+  .stat div { font-size: 30px; font-weight: 700; color: #5d3c14; }
+  #streak { color: #c96a1e; }
   main { display: flex; gap: 16px; justify-content: center; max-width: 1280px; margin: 0 auto; }
-  .panel-wrap { position: relative; border: 3px solid #c9a24d; border-radius: 14px; overflow: hidden;
-    box-shadow: 0 14px 38px rgba(0,0,0,.55); line-height: 0; }
+  .panel-wrap { position: relative; border: 4px solid #a9713d; border-radius: 14px; overflow: hidden;
+    box-shadow: 0 14px 38px rgba(90,55,15,.45); line-height: 0; background: #fff6e0; }
   .panel-wrap canvas { width: 588px; height: 452px; cursor: crosshair; }
   .tag { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2;
-    background: rgba(24,16,30,.82); color: #ffd98a; padding: 4px 16px; border-radius: 999px;
+    background: rgba(74,53,32,.85); color: #ffd98a; padding: 4px 16px; border-radius: 999px;
     font-size: 13px; letter-spacing: 3px; line-height: 1.4; }
   footer { display: flex; align-items: center; gap: 26px; max-width: 1280px; margin: 12px auto 0;
-    background: rgba(24,16,30,.72); border: 2px solid #6b543a; border-radius: 14px; padding: 10px 20px; }
+    background: rgba(255,246,224,.88); border: 2px solid #a9713d; border-radius: 14px; padding: 10px 20px; }
   .left { display: flex; align-items: center; gap: 14px; }
-  #leftCount { font-size: 38px; font-weight: 800; color: #ffd98a; white-space: nowrap; }
-  .pip { display: inline-flex; width: 24px; height: 24px; border: 2px solid #8a7350; border-radius: 50%;
-    align-items: center; justify-content: center; font-size: 14px; color: #241a2e; margin-right: 4px; }
-  .pip.on { background: #ffd98a; border-color: #ffd98a; }
+  #leftCount { font-size: 38px; font-weight: 800; color: #7a4a16; white-space: nowrap; }
+  .pip { display: inline-flex; width: 24px; height: 24px; border: 2px solid #b98d55; border-radius: 50%;
+    align-items: center; justify-content: center; font-size: 14px; color: #4a3520; margin-right: 4px; }
+  .pip.on { background: #ffd98a; border-color: #c98a2e; }
   .timer-box { flex: 1; text-align: center; }
-  #missNote { font-size: 13px; color: #e8a8a0; min-height: 16px; }
-  .timer-track { height: 12px; background: #3a2c44; border-radius: 999px; overflow: hidden; margin: 3px 0; }
-  #timerBar { height: 100%; background: #7ac74f; border-radius: 999px; transition: width .2s linear; }
+  #missNote { font-size: 13px; color: #b23a2e; min-height: 16px; }
+  .timer-track { height: 12px; background: #e3c491; border-radius: 999px; overflow: hidden; margin: 3px 0; }
+  #timerBar { height: 100%; background: #57a64b; border-radius: 999px; transition: width .2s linear; }
   #timerBar.amber { background: #f2a541; }
   #timerBar.red { background: #e84a3c; }
-  #timerText { font-size: 30px; font-weight: 800; line-height: 1; }
-  #timerText.amber { color: #f2a541; }
-  #timerText.red { color: #ff7a6b; }
+  #timerText { font-size: 30px; font-weight: 800; line-height: 1; color: #5d3c14; }
+  #timerText.amber { color: #c96a1e; }
+  #timerText.red { color: #d93a2c; }
   .buttons { display: flex; gap: 10px; }
   button { font-family: inherit; font-size: 16px; font-weight: 700; letter-spacing: 1px;
-    background: #3a2c44; color: #f5ead2; border: 2px solid #c9a24d; border-radius: 10px;
+    background: #fff6e0; color: #5d3c14; border: 2px solid #a9713d; border-radius: 10px;
     padding: 12px 20px; cursor: pointer; }
-  button:hover { background: #4a3a58; }
-  button.active { background: #c9a24d; color: #241a2e; }
+  button:hover { background: #ffe9b8; }
+  button.active { background: #f2a541; color: #4a2c08; }
   button:disabled { opacity: .45; cursor: default; }
   #toast { position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%) translateY(16px);
-    background: rgba(24,16,30,.92); border: 2px solid #ffd98a; color: #ffd98a;
+    background: rgba(74,53,32,.94); border: 2px solid #ffd98a; color: #ffd98a;
     padding: 10px 22px; border-radius: 999px; font-size: 17px; font-weight: 700;
     opacity: 0; pointer-events: none; transition: all .25s; z-index: 5; }
   #toast.show { opacity: 1; transform: translateX(-50%); }
-  #overlay { position: fixed; inset: 0; background: rgba(14,9,20,.72); z-index: 6;
+  #overlay { position: fixed; inset: 0; background: rgba(74,45,14,.55); z-index: 6;
     display: flex; align-items: center; justify-content: center; }
   #overlay[hidden] { display: none; }
-  .card { background: #2c2038; border: 3px solid #c9a24d; border-radius: 18px;
-    padding: 28px 36px; text-align: center; max-width: 860px; }
-  .card h2 { font-size: 30px; color: #ffd98a; margin-bottom: 8px; }
+  .card { background: #fff6e0; border: 3px solid #a9713d; border-radius: 18px;
+    padding: 28px 36px; text-align: center; max-width: 880px; box-shadow: 0 20px 50px rgba(90,55,15,.5); }
+  .card h2 { font-size: 30px; color: #7a4a16; margin-bottom: 8px; }
   .card p { margin: 10px 0 18px; font-size: 17px; }
-  .stars { font-size: 44px; color: #ffd98a; letter-spacing: 8px; }
+  .stars { font-size: 44px; color: #f2a541; letter-spacing: 8px; }
   .atlas-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
   .atlas-card { display: flex; flex-direction: column; gap: 5px; padding: 10px; font-size: 15px; }
   .atlas-card canvas { width: 220px; height: 150px; border-radius: 8px; }
-  .atlas-stars { color: #ffd98a; font-size: 14px; }
+  .atlas-stars { color: #c96a1e; font-size: 14px; }
 </style>
 </head>
 <body>
