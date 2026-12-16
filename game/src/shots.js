@@ -1,43 +1,29 @@
-// Deterministic screenshot staging (?shot=cover|hint|lens|atlas).
-// The cover marks the conspicuous differences and leaves the subtle ones
-// hiding, so the frame reads coherently: found rings, a few LEFT, a hot
-// timer and a live streak.
+// shots.js — deterministic screenshot states (?shot=cover|hint|lens|atlas).
+// Poses the game mid-play so the dossier frames show real pressure:
+// found markers, a low amber timer, a streak, the lens, the atlas.
 
-export function stageShot(game, name) {
+export function applyShot(game, name) {
+  if (!name) return false;
+  game.frozen = true;
   if (name === 'cover') {
-    game.loadScene(2); // Toymaker's: the brightest, densest cabinet
-    const obvious = game.st.built.diffs.filter((d) => d.obvious);
-    const subtle = game.st.built.diffs.filter((d) => !d.obvious);
-    const mark = [...obvious, ...subtle].slice(0, 5);
-    mark.forEach((d) => game.st.found.add(d.id));
-    game.st.score = 2840;
-    game.st.streak = 4;
-    game.st.mistakes = 1;
-    game.st.timeLeft = 47;
-    game.st.hints = 2;
+    game.gotoScene(3);
+    game.pose({ found: [0, 2, 4, 6], score: 2840, streak: 4, misses: 1, timeLeft: 42 });
   } else if (name === 'hint') {
-    game.loadScene(1);
-    game.st.built.diffs.slice(0, 3).forEach((d) => game.st.found.add(d.id));
-    const next = game.st.built.diffs.find((d) => !game.st.found.has(d.id));
-    game.st.hintId = next.id;
-    game.st.score = 1620;
-    game.st.streak = 3;
-    game.st.timeLeft = 96;
-    game.st.hints = 2;
+    game.gotoScene(1);
+    game.pose({ found: [1, 3], score: 1240, streak: 2, misses: 0, timeLeft: 68 });
+    game.hintPulse = game.built.diffs[0];
   } else if (name === 'lens') {
-    game.loadScene(5);
-    game.st.built.diffs.slice(0, 6).forEach((d) => game.st.found.add(d.id));
-    game.st.score = 3910;
-    game.st.streak = 5;
-    game.st.timeLeft = 74;
-    game.st.lensOn = true;
-    const target = game.st.built.diffs.find((d) => !game.st.found.has(d.id));
-    game.st.lensAt = { x: target.x, y: target.y };
-    game.st.hoverAt = { x: target.x, y: target.y };
+    game.gotoScene(5);
+    game.pose({ found: [0, 5], score: 1690, streak: 3, misses: 1, timeLeft: 54 });
+    game.lens = true;
+    const d = game.built.diffs[2];
+    game.cursor = { x: d.x, y: d.y };
   } else if (name === 'atlas') {
-    game.st.mode = 'atlas';
-    game.st.unlocked = 5;
-    game.st.stars = [3, 3, 2, 3, 2, 1];
-  }
-  game.st.staged = true;
+    game.stars = [3, 3, 2, 0, 0, 0];
+    game.unlocked = 4;
+    game.gotoScene(2);
+    game.pose({ found: [0, 2, 4, 6], score: 2840, streak: 4, misses: 1, timeLeft: 47 });
+    game.showAtlas();
+  } else return false;
+  return true;
 }

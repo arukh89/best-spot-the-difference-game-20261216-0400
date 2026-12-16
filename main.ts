@@ -1,9 +1,9 @@
-// Pocket Curio Cabinets — make.fun entry program (Node 22, stdlib only).
-// Copies game/ and screenshots/ beside this file into the output directory
-// and writes dossier.json with the vendored make.fun library, so the judge
-// reads exactly the game that ships. Run locally with:
+// Painterly Pairs — make.fun entry program (Node 22, standard library only).
+// Copies the playable game and its screenshots into the output directory and
+// writes dossier.json through the vendored make.fun library, so the judge
+// reads exactly what ships. Build the dossier with:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Serve the game itself with `node serve.ts` (http://localhost:8080).
+// Play locally with `node serve.ts`, then open http://localhost:8080.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,7 +31,7 @@ const caps: DossierCaps = {
 try {
   const dossier = buildDossier(out, caps);
   writeFileSync(join(out, 'dossier.json'), dossier);
-  console.log(`Pocket Curio Cabinets: dossier ${dossier.length} bytes written to ${out}`);
+  console.log(`Painterly Pairs: dossier ${dossier.length} bytes written to ${out}`);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error(`dossier refused: ${err.message}`);

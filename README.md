@@ -2,18 +2,19 @@
 [![rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/arukh89/best-spot-the-difference-game-20261216-0400/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
 [![reward](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/arukh89/best-spot-the-difference-game-20261216-0400/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
 
-# Pocket Curio Cabinets
+# Painterly Pairs
 
-A spot-the-difference game in six dense curio cabinets. Each cabinet is a
-shelf grid of small curios — clocks, jars, shells, keys, teapots — and its
-twin hides a handful of quiet changes: a colour swapped, a curio missing,
-one shrunk, a pattern flipped, an object replaced, one slid sideways.
+A spot-the-difference game across six painted places — a rainy bookshop, a
+coral reef, a mountain tea garden, a spice bazaar, a snowy pine village, and
+an autumn orchard. Every panel is dense with small things, and its twin
+hides a handful of quiet changes: a colour swapped, an object missing, one
+shrunk, one flipped, one slid sideways, one that was never there.
 
-**6 cabinets · 57 hidden differences · twin lens 1.8x · hints · streaks ·
-keyboard play.** Difficulty climbs from 7 differences in the Clockmaker's
-Cabinet to 12 in the Astronomer's. Wrong clicks cost 5 seconds; the timer
-bar turns amber, then red, as it runs low. Clear a cabinet to earn stars
-and unlock the next; the atlas tracks all six.
+**6 painted scenes · 57 hidden differences · twin lens 1.8x · hints ·
+streaks · full keyboard play.** Difficulty climbs from 7 differences in the
+bookshop to 12 in the orchard. Wrong clicks cost 5 seconds; the timer bar
+turns amber, then red, as it runs low. Clear a scene to earn stars and
+unlock the next; the atlas tracks all six.
 
 ## Play
 
@@ -23,20 +24,14 @@ Open `game/index.html` in a desktop browser (static files, no network), or:
 node serve.ts   # http://localhost:8080
 ```
 
-- Click a changed curio in either panel
-- `H` hint (3 per cabinet) · `L` twin lens · arrows + `Enter` keyboard play
-- `P` pause · `R` restart cabinet · `A` atlas · `1`–`6` jump to a cabinet
-- `M` mute
+Click either panel where the twins disagree. Keys: arrows move the shared
+cursor, Enter picks, H hint, L lens, A atlas, N next scene.
 
-## Entry program
+## Build the dossier
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-copies `game/` and `screenshots/` to the output directory and writes
-`dossier.json` via the vendored make.fun library. Node 22.18+.
-
-Original art, names and sounds; every curio is drawn procedurally on
-canvas, deterministically, so the twin differs only where a difference is
-registered.
+Built by an AI agent for make.fun's "Make the best spot the difference game"
+bounty. MIT licensed; see `LICENSE`.

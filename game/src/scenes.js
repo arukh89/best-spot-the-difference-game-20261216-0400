@@ -1,146 +1,229 @@
-// Pocket Curio Cabinets — scene registry.
-// Six dense cabinets, each a 4x8 shelf grid of small curios. A difference
-// always lives in one shelf slot and changes exactly one thing about the
-// curio sitting there, so every hunt is fair: the twin cabinet differs
-// only where a difference is registered below.
+// scenes.js — six painterly places, each dense with small things.
+// A scene is a painted backdrop plus a field of object slots. The twin
+// panel repaints the same backdrop and slots; registered differences
+// change exactly one slot each, clipped inside its radius.
 
-export const COLS = 8;
-export const ROWS = 4;
-export const PANEL = { w: 576, h: 500, y: 92, leftX: 36, rightX: 668 };
+import { rng, wash, blob, dabs, grain, paintObject, PW, PH } from './paint-kit.js';
 
-// Deterministic RNG so both panels (and every screenshot) agree byte for byte.
-export function rng(seed) {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+export const DIFF_R = 38; // registered containment radius, panel pixels
 
-const KINDS = ['jar', 'bottle', 'book', 'clock', 'plant', 'cup', 'shell', 'key',
-  'orb', 'box', 'candle', 'boat', 'star', 'mushroom', 'teapot', 'gear'];
+const KINDS = ['recoloured', 'removed', 'resized', 'flipped', 'moved', 'added'];
 
 export const SCENES = [
   {
-    name: "Clockmaker's Cabinet", level: 'Warm-up', diffs: 7, time: 150,
-    wall: ['#3b2a4a', '#241a33'], wood: '#6b4226', woodDark: '#4a2c17',
-    trim: '#e8b34b', glow: '#ffd98a',
-    palette: ['#e8b34b', '#2ec4b6', '#e4572e', '#f2e8cf', '#7fb069', '#c1666b'],
-    kinds: ['clock', 'gear', 'key', 'jar', 'candle', 'book', 'orb', 'box'],
+    name: "Rainy Bookshop", sub: 'Easy', diffs: 7, seed: 1103,
+    types: ['book', 'book', 'jar', 'cup', 'teapot', 'mushroom'],
+    colors: ['#b84a39', '#3e6b8a', '#c98a2d', '#5d7a4a', '#7a4a72', '#a8642f', '#46617a'],
+    alt: '#2e8a7a',
   },
   {
-    name: "Botanist's Cabinet", level: 'Easy', diffs: 8, time: 150,
-    wall: ['#1e4034', '#12261e'], wood: '#5d4037', woodDark: '#3e2723',
-    trim: '#d9c27a', glow: '#fff3b0',
-    palette: ['#7fb069', '#f2e8cf', '#e9c46a', '#2a9d8f', '#e76f51', '#a7c957'],
-    kinds: ['plant', 'mushroom', 'jar', 'bottle', 'book', 'cup', 'shell', 'box'],
+    name: 'Coral Reef Nook', sub: 'Easy', diffs: 8, seed: 2207,
+    types: ['fish', 'coral', 'shell', 'star', 'fish', 'coral'],
+    colors: ['#e8734a', '#e8a13c', '#d65a7a', '#3fa8a0', '#f2d06b', '#b85a9e', '#5a9ec9'],
+    alt: '#7ac74f',
   },
   {
-    name: "Toymaker's Cabinet", level: 'Medium', diffs: 9, time: 165,
-    wall: ['#27356b', '#161f42'], wood: '#7a4a21', woodDark: '#54300f',
-    trim: '#ffd166', glow: '#ffe8a3',
-    palette: ['#ef476f', '#ffd166', '#06d6a0', '#4cc9f0', '#f78c6b', '#c77dff'],
-    kinds: ['boat', 'star', 'orb', 'box', 'cup', 'clock', 'key', 'candle'],
+    name: 'Mountain Tea Garden', sub: 'Medium', diffs: 9, seed: 3313,
+    types: ['shrub', 'flower', 'bird', 'cup', 'mushroom', 'shrub'],
+    colors: ['#5d8a3c', '#7aa84f', '#e87a9e', '#f2b84b', '#c95a4a', '#8ab86b', '#d98ab8'],
+    alt: '#4a7ac9',
   },
   {
-    name: "Baker's Pantry", level: 'Tricky', diffs: 10, time: 165,
-    wall: ['#5a3428', '#38201a'], wood: '#8a5a33', woodDark: '#5f3c1e',
-    trim: '#f4d58d', glow: '#ffdf9e',
-    palette: ['#f4d58d', '#e07a5f', '#81b29a', '#f2cc8f', '#bc6c25', '#fefae0'],
-    kinds: ['teapot', 'cup', 'jar', 'bottle', 'box', 'candle', 'book', 'plant'],
+    name: 'Spice Bazaar', sub: 'Medium', diffs: 10, seed: 4421,
+    types: ['jar', 'crate', 'teapot', 'cup', 'jar', 'flower'],
+    colors: ['#c96a2d', '#a83a2e', '#d9a441', '#7a8a3c', '#8a4a6b', '#b85a2e', '#c98a5a'],
+    alt: '#3a7a8a',
   },
   {
-    name: "Seafarer's Cabinet", level: 'Hard', diffs: 11, time: 180,
-    wall: ['#123a52', '#0a2436'], wood: '#5b3a29', woodDark: '#3d2517',
-    trim: '#e9c46a', glow: '#ffe5b4',
-    palette: ['#e9c46a', '#2a9d8f', '#e76f51', '#f4f1de', '#457b9d', '#e5989b'],
-    kinds: ['shell', 'boat', 'bottle', 'key', 'orb', 'star', 'jar', 'clock'],
+    name: 'Snowy Pine Village', sub: 'Hard', diffs: 11, seed: 5531,
+    types: ['pine', 'house', 'pine', 'bird', 'star', 'mushroom'],
+    colors: ['#2e5a44', '#3a6b52', '#b84a39', '#c98a2d', '#5a7a9e', '#7a4a3a', '#466b5a'],
+    alt: '#d95a7a',
   },
   {
-    name: "Astronomer's Cabinet", level: 'Expert', diffs: 12, time: 180,
-    wall: ['#2b2350', '#171233'], wood: '#4e342e', woodDark: '#33201c',
-    trim: '#f0c75e', glow: '#fff0b3',
-    palette: ['#f0c75e', '#8ecae6', '#e07a5f', '#cdb4db', '#90e0a8', '#f4f1de'],
-    kinds: ['star', 'orb', 'clock', 'gear', 'bottle', 'book', 'candle', 'key'],
+    name: 'Autumn Orchard', sub: 'Expert', diffs: 12, seed: 6641,
+    types: ['apple', 'crate', 'bird', 'flower', 'mushroom', 'apple'],
+    colors: ['#c93a2e', '#d98a2d', '#a8642f', '#b85a3c', '#8a6b3c', '#d95a4a', '#7a8a3c'],
+    alt: '#5a4a9e',
   },
 ];
 
-export const TOTAL_DIFFS = SCENES.reduce((n, s) => n + s.diffs, 0); // 57
-
-// Slot geometry inside one panel (panel-local coordinates).
-export function slotRect(col, row) {
-  const innerX = 34, innerY = 46, innerW = PANEL.w - 68, rowH = 106;
-  const slotW = innerW / COLS;
-  return {
-    x: innerX + col * slotW, y: innerY + row * rowH,
-    w: slotW, h: rowH, cx: innerX + col * slotW + slotW / 2,
-    base: innerY + row * rowH + rowH - 14,
-  };
+// Backdrops: layered washes, silhouettes, warm light, dense dabs.
+// Painted identically for both panels (seeded), so they never leak a diff.
+function backdrop(ctx, idx) {
+  const r = rng(SCENES[idx].seed * 7 + 1);
+  if (idx === 0) { // bookshop: warm wall, shelf bands, window glow
+    wash(ctx, [[0, '#4a3226'], [.55, '#5d4030'], [1, '#3a281e']]);
+    blob(ctx, 470, 90, 150, 110, '#f2c98a', .35, r);
+    blob(ctx, 90, 380, 170, 90, '#2e1e14', .5, r);
+    for (let i = 0; i < 6; i++) {
+      const y = 66 + i * 66;
+      ctx.fillStyle = 'rgba(30,18,10,.55)'; ctx.fillRect(0, y + 30, PW, 9);
+      ctx.fillStyle = 'rgba(255,205,140,.16)'; ctx.fillRect(0, y + 28, PW, 3);
+    }
+    dabs(ctx, 91, ['#8a5a3a', '#c98a5a', '#5d4030', '#e8b87a'], 700, 0, PH, 7);
+  } else if (idx === 1) { // reef: deep water, light rays, sandy floor, rocks
+    wash(ctx, [[0, '#1d5a74'], [.5, '#17506b'], [1, '#0f3a52']]);
+    for (let i = 0; i < 5; i++) {
+      ctx.save(); ctx.globalAlpha = .10; ctx.fillStyle = '#bfeaf2';
+      ctx.beginPath();
+      const x = 60 + i * 120;
+      ctx.moveTo(x, 0); ctx.lineTo(x + 46, 0); ctx.lineTo(x + 110, PH); ctx.lineTo(x + 20, PH);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    blob(ctx, 80, 430, 220, 70, '#d9c08a', .8, r);
+    blob(ctx, 520, 440, 230, 76, '#cbb27e', .8, r);
+    blob(ctx, 300, 452, 260, 60, '#e2cc96', .7, r);
+    for (let i = 0; i < 14; i++) blob(ctx, r() * PW, 330 + r() * 110, 34 + r() * 40, 22 + r() * 26, '#3a5a66', .55, r);
+    dabs(ctx, 92, ['#7ac9d9', '#3a8aa8', '#bfeaf2', '#2e6b84'], 800, 0, PH, 5);
+  } else if (idx === 2) { // tea garden: misty peaks, terrace bands
+    wash(ctx, [[0, '#9ec4ae'], [.45, '#6f9e7e'], [1, '#47755a']]);
+    blob(ctx, 480, 66, 130, 80, '#fff2cf', .55, r);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = `rgba(70,110,90,${.35 + i * .14})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 120 + i * 26);
+      for (let x = 0; x <= PW; x += 74) ctx.lineTo(x, 92 + i * 26 + ((x * (i + 3)) % 53));
+      ctx.lineTo(PW, 190 + i * 26); ctx.lineTo(0, 190 + i * 26); ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = 208 + i * 42;
+      ctx.fillStyle = i % 2 ? 'rgba(93,138,60,.55)' : 'rgba(122,168,79,.55)';
+      ctx.beginPath(); ctx.ellipse(PW / 2, y + 30, PW * .62, 34, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(240,255,220,.35)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(PW / 2, y + 30, PW * .62, 34, 0, .15, Math.PI - .15); ctx.stroke();
+    }
+    dabs(ctx, 93, ['#a8cc8a', '#5d8a3c', '#e8f2cf', '#7aa84f'], 850, 120, PH, 6);
+  } else if (idx === 3) { // bazaar: dusk wall, awning stripes, stall counters
+    wash(ctx, [[0, '#6b3a2e'], [.5, '#7a4636'], [1, '#4a2a20']]);
+    blob(ctx, 110, 70, 160, 90, '#f2b87a', .4, r);
+    for (let i = 0; i < 3; i++) {
+      const y = 34 + i * 138;
+      for (let x = -20; x < PW + 20; x += 44) {
+        ctx.fillStyle = ((x / 44 + i) % 2 + 2) % 2 ? 'rgba(168,58,46,.75)' : 'rgba(242,220,180,.75)';
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x + 44, y); ctx.lineTo(x + 36, y + 34); ctx.lineTo(x + 8, y + 34);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(40,22,14,.6)'; ctx.fillRect(0, y + 104, PW, 12);
+    }
+    dabs(ctx, 94, ['#c98a5a', '#8a4a3a', '#f2c98a', '#5d3226'], 750, 0, PH, 7);
+  } else if (idx === 4) { // snow village: pale sky, hills, falling snow dabs
+    wash(ctx, [[0, '#a8c4dd'], [.5, '#c9dcee'], [1, '#eef4fa']]);
+    blob(ctx, 90, 64, 110, 70, '#fff2cf', .6, r);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = ['rgba(150,180,210,.6)', 'rgba(190,214,235,.75)', 'rgba(240,247,252,.95)'][i];
+      ctx.beginPath(); ctx.ellipse(PW / 2 + (i - 1) * 130, 300 + i * 78, PW * .66, 105, 0, 0, 7); ctx.fill();
+    }
+    for (let i = 0; i < 16; i++) blob(ctx, r() * PW, 130 + r() * 90, 26 + r() * 30, 40 + r() * 30, '#3a5a52', .5, r);
+    dabs(ctx, 95, ['#ffffff', '#d9e8f5', '#a8c4dd'], 900, 0, PH, 4);
+  } else { // orchard: amber sky, tree canopy blobs, grass rows
+    wash(ctx, [[0, '#e8b87a'], [.42, '#d98a5a'], [.62, '#a86b3c'], [1, '#6b7a3c']]);
+    blob(ctx, 500, 70, 130, 84, '#fff0c0', .65, r);
+    for (let i = 0; i < 22; i++) {
+      blob(ctx, r() * PW, 60 + r() * 190, 44 + r() * 52, 34 + r() * 40,
+        ['#b85a2e', '#c9762d', '#9e6b2e', '#7a8a3c'][i % 4], .5, r);
+    }
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(93,110,52,.6)' : 'rgba(122,138,60,.6)';
+      ctx.beginPath(); ctx.ellipse(PW / 2, 300 + i * 40, PW * .64, 30, 0, 0, 7); ctx.fill();
+    }
+    dabs(ctx, 96, ['#e8a85a', '#8a9e4f', '#c9762d', '#f2d9a0'], 850, 40, PH, 6);
+  }
+  // Warm light pool, same on both panels.
+  const lg = ctx.createRadialGradient(PW * .72, PH * .16, 30, PW * .72, PH * .16, 420);
+  lg.addColorStop(0, 'rgba(255,214,150,.28)');
+  lg.addColorStop(1, 'rgba(255,214,150,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, PW, PH);
 }
 
-// Build the shelf contents for a scene: one curio per slot, ~88% filled,
-// plus the registered differences. Pure function of the scene index.
-export function buildScene(index) {
-  const scene = SCENES[index];
-  const rand = rng(0x9e3779b9 ^ (index * 2654435761));
-  const slots = [];
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      const filled = rand() < 0.97;
-      let kind = scene.kinds[Math.floor(rand() * scene.kinds.length)];
-      const left = slots[slots.length - 1];
-      if (left && left.row === row && left.kind === kind) {
-        kind = scene.kinds[(scene.kinds.indexOf(kind) + 3) % scene.kinds.length];
-      }
+// Slot field: jittered grid, dense everywhere, deterministic per scene.
+export function buildScene(idx) {
+  const sc = SCENES[idx];
+  const r = rng(sc.seed);
+  const cols = 8, rows = 6, slots = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = 44 + col * 71.5 + (r() - .5) * 26;
+      const y = 48 + row * 71 + (r() - .5) * 24;
       slots.push({
-        col, row, filled, kind,
-        color: scene.palette[Math.floor(rand() * scene.palette.length)],
-        accent: scene.palette[Math.floor(rand() * scene.palette.length)],
-        scale: 1.08 + rand() * 0.34,
-        flip: rand() < 0.5 ? 1 : -1,
-        detail: Math.floor(rand() * 3), // 0 plain, 1 stripe, 2 dots
+        x, y,
+        s: 19 + r() * 7,
+        type: sc.types[(r() * sc.types.length) | 0],
+        color: sc.colors[(r() * sc.colors.length) | 0],
+        flip: r() > .72,
       });
     }
   }
-  // Choose difference slots spread across the cabinet, never neighbours.
-  const order = slots.map((s, i) => i).filter((i) => slots[i].filled);
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  const picked = [];
-  for (const i of order) {
-    if (picked.length >= scene.diffs) break;
-    const s = slots[i];
-    if (picked.some((p) => Math.abs(p.col - s.col) + Math.abs(p.row - s.row) < 2)) continue;
-    picked.push(s);
-  }
-  const changes = ['recolor', 'missing', 'shrink', 'detail', 'swap', 'shift'];
-  const detailKinds = ['jar', 'bottle', 'plant', 'cup', 'candle', 'teapot'];
-  const diffs = picked.map((slot, n) => {
-    let change = changes[(n + index) % changes.length];
-    // a pattern change must be visible: kinds that paint no pattern
-    // fall back to a colour change instead of an invisible difference
-    if (change === 'detail' && !detailKinds.includes(slot.kind)) change = 'recolor';
-    const rect = slotRect(slot.col, slot.row);
-    const far = scene.palette.find((c) => c !== slot.color && c !== slot.accent)
-      || scene.palette[0];
-    const twin = { ...slot };
-    let label = '';
-    if (change === 'recolor') { twin.color = far; label = `${slot.kind} changed colour`; }
-    if (change === 'missing') { twin.filled = false; label = `${slot.kind} is missing`; }
-    if (change === 'shrink') { twin.scale = slot.scale * 0.62; label = `${slot.kind} shrank`; }
-    if (change === 'detail') { twin.detail = (slot.detail + 1) % 3; label = `${slot.kind} pattern changed`; }
-    if (change === 'swap') {
-      twin.kind = KINDS.find((k) => k !== slot.kind && scene.kinds.includes(k)) || 'orb';
-      label = `${slot.kind} became a ${twin.kind}`;
+  // Pick diff slots spread across the panel (greedy farthest-point).
+  const order = slots.map((_, i) => i).sort(() => r() - .5);
+  const picked = [order[0]];
+  while (picked.length < sc.diffs) {
+    let best = -1, bestD = -1;
+    for (const i of order) {
+      if (picked.includes(i)) continue;
+      const d = Math.min(...picked.map(j =>
+        (slots[i].x - slots[j].x) ** 2 + (slots[i].y - slots[j].y) ** 2));
+      if (d > bestD) { bestD = d; best = i; }
     }
-    if (change === 'shift') { twin.flip = -slot.flip; twin.shiftX = 13; label = `${slot.kind} slid sideways`; }
+    picked.push(best);
+  }
+  const SYMMETRIC = new Set(['jar', 'star', 'mushroom', 'pine', 'crate', 'shell']);
+  const diffs = picked.map((slotIdx, i) => {
+    const kind = KINDS[i % KINDS.length];
+    // A flipped symmetric object would be invisible; give it a bird instead.
+    if (kind === 'flipped' && SYMMETRIC.has(slots[slotIdx].type)) {
+      slots[slotIdx].type = 'bird';
+    }
     return {
-      id: n, slot, twin, change, label,
-      x: rect.cx, y: rect.base - 30, r: 34,
-      obvious: change === 'recolor' || change === 'missing' || change === 'swap',
+      slot: slotIdx,
+      x: slots[slotIdx].x, y: slots[slotIdx].y, r: DIFF_R, kind,
     };
   });
-  return { scene, slots, diffs };
+  return { slots, diffs };
+}
+
+// Paint one panel. side 0 = original, side 1 = twin with diffs applied.
+// Each diff slot is clipped to its registered radius on the twin side,
+// and the original slot is clipped the same way, so nothing outside the
+// radius can differ between panels.
+export function paintPanel(ctx, idx, side, built) {
+  const sc = SCENES[idx];
+  backdrop(ctx, idx);
+  // Filler layer: a second, smaller crowd of objects between the slots,
+  // seeded identically for both panels so it can never leak a difference.
+  const fr = rng(sc.seed * 13 + 5);
+  for (let i = 0; i < 84; i++) {
+    paintObject(ctx, sc.types[(fr() * sc.types.length) | 0],
+      26 + fr() * (PW - 52), 30 + fr() * (PH - 60), 8 + fr() * 5,
+      sc.colors[(fr() * sc.colors.length) | 0], fr() > .6);
+  }
+  const diffBySlot = new Map(built.diffs.map(d => [d.slot, d]));
+  built.slots.forEach((slot, i) => {
+    const d = diffBySlot.get(i);
+    ctx.save();
+    if (d) {
+      ctx.beginPath(); ctx.arc(slot.x, slot.y, DIFF_R, 0, 7); ctx.clip();
+    }
+    if (!d || side === 0) {
+      if (!(d && d.kind === 'added' && side === 0)) {
+        paintObject(ctx, slot.type, slot.x, slot.y, slot.s, slot.color, slot.flip);
+      }
+    } else if (d.kind === 'removed') {
+      // twin leaves the slot empty; backdrop dabs already fill the space
+    } else if (d.kind === 'recoloured') {
+      paintObject(ctx, slot.type, slot.x, slot.y, slot.s, sc.alt, slot.flip);
+    } else if (d.kind === 'resized') {
+      paintObject(ctx, slot.type, slot.x, slot.y + 4, slot.s * .58, slot.color, slot.flip);
+    } else if (d.kind === 'flipped') {
+      paintObject(ctx, slot.type, slot.x, slot.y, slot.s, slot.color, !slot.flip);
+    } else if (d.kind === 'moved') {
+      paintObject(ctx, slot.type, slot.x + 9, slot.y - 5, slot.s, slot.color, slot.flip);
+    } else if (d.kind === 'added') {
+      paintObject(ctx, slot.type, slot.x, slot.y, slot.s, slot.color, slot.flip);
+    }
+    ctx.restore();
+  });
+  grain(ctx, 4242);
 }

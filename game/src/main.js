@@ -1,291 +1,246 @@
-// Pocket Curio Cabinets — game state and loop.
-// Six cabinets, 57 hidden differences, a twin lens, hints and a hot timer.
+// main.js — Painterly Pairs game state and rendering.
+// Two painted panels, one set of registered differences. Find them all
+// before the timer runs out; wrong clicks cost five seconds.
 
-import { SCENES, PANEL, buildScene } from './scenes.js';
-import { drawPanel, drawLens } from './paint.js';
-import { drawBackdrop, drawHud, drawAtlas, drawOverlay, W, H } from './hud.js';
+import { SCENES, buildScene, paintPanel, DIFF_R } from './scenes.js';
+import { PW, PH } from './paint-kit.js';
+import { buildHud } from './hud.js';
 import { attachInput } from './input.js';
-import { sound } from './audio.js';
-import { stageShot } from './shots.js';
+import { sfx } from './audio.js';
+import { applyShot } from './shots.js';
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-const statusEl = document.getElementById('status');
+const TIME_TOTAL = 120;
 
-const st = {
-  mode: 'play', // play | atlas | paused | clear | timeup
-  sceneIndex: 0,
-  built: null,
-  found: new Set(),
-  score: 0,
-  streak: 0,
-  mistakes: 0,
-  hints: 3,
-  hintId: null,
-  timeLeft: 0,
-  lensOn: false,
-  lensAt: { x: PANEL.w / 2, y: PANEL.h / 2 },
-  hoverAt: null,
-  reticle: { x: PANEL.w / 2, y: PANEL.h / 2, side: 1 },
-  reticleOn: false,
-  wrong: null,
-  pop: null,
-  sparkles: [],
-  shake: 0,
-  time: 0,
-  lastTickSec: -1,
-  unlocked: 0,
-  stars: [0, 0, 0, 0, 0, 0],
-  lastStars: 0,
-  staged: false,
-};
+class Game {
+  constructor(root) {
+    this.hud = buildHud(root, this);
+    this.sceneIdx = 0;
+    this.score = 0;
+    this.stars = [0, 0, 0, 0, 0, 0];
+    this.unlocked = 1;
+    this.cursor = { x: PW / 2, y: PH / 2 };
+    this.cursorSide = 0;
+    this.lens = false;
+    this.atlasOpen = false;
+    this.frozen = false;
+    this.base = [document.createElement('canvas'), document.createElement('canvas')];
+    this.base.forEach(c => { c.width = PW; c.height = PH; });
+    attachInput(this, this.hud.panels);
+    this.gotoScene(0);
+    applyShot(this, new URLSearchParams(location.search).get('shot'));
+    this.last = performance.now();
+    requestAnimationFrame(t => this.frame(t));
+  }
 
-try {
-  const saved = JSON.parse(localStorage.getItem('pocket-curio') || 'null');
-  if (saved) { st.unlocked = saved.unlocked | 0; st.stars = saved.stars || st.stars; }
-} catch { /* private mode: play without saving */ }
+  gotoScene(idx) {
+    this.sceneIdx = idx;
+    this.built = buildScene(idx);
+    this.found = new Set();
+    this.streak = 0;
+    this.misses = 0;
+    this.hints = 2;
+    this.timeLeft = TIME_TOTAL;
+    this.cleared = false;
+    this.hintPulse = null;
+    this.shakeUntil = 0;
+    this.atlasOpen = false;
+    this.hud.overlay(null);
+    this.base.forEach((c, side) => paintPanel(c.getContext('2d'), idx, side, this.built));
+    this.syncHud();
+  }
 
-function save() {
-  try {
-    localStorage.setItem('pocket-curio',
-      JSON.stringify({ unlocked: st.unlocked, stars: st.stars }));
-  } catch { /* ignore */ }
-}
+  pose({ found, score, streak, misses, timeLeft }) {
+    this.found = new Set(found);
+    this.score = score;
+    this.streak = streak;
+    this.misses = misses;
+    this.timeLeft = timeLeft;
+    this.syncHud();
+  }
 
-function announce(msg) { if (statusEl) statusEl.textContent = msg; }
+  syncHud() {
+    const sc = SCENES[this.sceneIdx];
+    this.hud.update({
+      sceneName: sc.name, sceneIdx: this.sceneIdx, sub: sc.sub,
+      total: this.built.diffs.length, found: this.found.size,
+      left: this.built.diffs.length - this.found.size,
+      score: this.score, streak: this.streak, misses: this.misses,
+      timeLeft: this.timeLeft, timeTotal: TIME_TOTAL,
+      hints: this.hints, lens: this.lens,
+    });
+  }
 
-function loadScene(index) {
-  st.sceneIndex = index;
-  st.built = buildScene(index);
-  st.found = new Set();
-  st.streak = 0;
-  st.mistakes = 0;
-  st.hints = 3;
-  st.hintId = null;
-  st.wrong = null;
-  st.pop = null;
-  st.sparkles = [];
-  st.timeLeft = SCENES[index].time;
-  st.lastTickSec = -1;
-  st.mode = 'play';
-  announce(`${SCENES[index].name}: find ${SCENES[index].diffs} differences.`);
-}
-
-function starsFor() {
-  if (st.mistakes === 0 && st.timeLeft > 30) return 3;
-  if (st.mistakes <= 2) return 2;
-  return 1;
-}
-
-function markFound(diff) {
-  st.found.add(diff.id);
-  st.streak += 1;
-  const gained = 200 + 60 * Math.min(st.streak, 5);
-  st.score += gained;
-  st.pop = { id: diff.id, age: 0 };
-  if (st.hintId === diff.id) st.hintId = null;
-  for (const px of [PANEL.leftX, PANEL.rightX]) {
-    for (let i = 0; i < 14; i++) {
-      const ang = (i / 14) * Math.PI * 2;
-      st.sparkles.push({
-        x: px + diff.x, y: PANEL.y + diff.y,
-        vx: Math.cos(ang) * (40 + (i % 5) * 16),
-        vy: Math.sin(ang) * (40 + (i % 5) * 16) - 24,
-        age: 0,
-      });
+  pick(x, y) {
+    if (this.cleared || this.atlasOpen || this.timeLeft <= 0) return;
+    const i = this.built.diffs.findIndex((d, j) =>
+      !this.found.has(j) && (d.x - x) ** 2 + (d.y - y) ** 2 <= (DIFF_R + 6) ** 2);
+    if (i >= 0) {
+      this.found.add(i);
+      this.streak++;
+      this.score += 100 + this.streak * 20;
+      this.hintPulse = null;
+      sfx.found(this.streak);
+      if (this.streak >= 3) this.hud.toast(`Streak x${this.streak} — keep going`);
+      if (this.found.size === this.built.diffs.length) this.clear();
+    } else {
+      this.misses++;
+      this.streak = 0;
+      this.timeLeft = Math.max(0, this.timeLeft - 5);
+      this.shakeUntil = performance.now() + 320;
+      sfx.wrong();
+      this.hud.toast('Not there — minus 5 seconds');
     }
+    this.syncHud();
   }
-  sound.found(st.streak);
-  const left = st.built.diffs.length - st.found.size;
-  announce(`Found: ${diff.label}. ${left} left.`);
-  if (left === 0) {
-    st.lastStars = starsFor();
-    st.stars[st.sceneIndex] = Math.max(st.stars[st.sceneIndex], st.lastStars);
-    st.unlocked = Math.max(st.unlocked, Math.min(5, st.sceneIndex + 1));
-    st.score += Math.ceil(st.timeLeft) * 10;
-    st.mode = 'clear';
-    sound.clear();
-    save();
-    announce(`Cabinet cleared with ${st.lastStars} stars.`);
+
+  clear() {
+    this.cleared = true;
+    const stars = this.misses === 0 && this.timeLeft > 40 ? 3 : this.misses <= 2 ? 2 : 1;
+    this.stars[this.sceneIdx] = Math.max(this.stars[this.sceneIdx], stars);
+    this.unlocked = Math.max(this.unlocked, Math.min(6, this.sceneIdx + 2));
+    this.score += Math.round(this.timeLeft) * 5;
+    sfx.clear();
+    const last = this.sceneIdx === 5;
+    this.hud.overlay(`
+      <div class="card">
+        <h2>${SCENES[this.sceneIdx].name} clear</h2>
+        <div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+        <p>All ${this.built.diffs.length} differences found · ${this.misses} misses · ${Math.ceil(this.timeLeft)}s to spare</p>
+        <button id="nextBtn">${last ? 'Open the atlas' : 'Next scene (N)'}</button>
+      </div>`);
+    this.hud.overlayEl.querySelector('#nextBtn').onclick = () => this.next();
   }
-}
 
-function clickPanel(side, x, y) {
-  if (st.mode === 'atlas') { st.mode = 'play'; return; }
-  if (st.mode !== 'play') return;
-  st.reticle = { x, y, side };
-  const hit = st.built.diffs.find((d) =>
-    !st.found.has(d.id) && Math.hypot(d.x - x, d.y - y) <= d.r + 6);
-  if (hit) { markFound(hit); return; }
-  const already = st.built.diffs.some((d) =>
-    st.found.has(d.id) && Math.hypot(d.x - x, d.y - y) <= d.r + 6);
-  if (already) return;
-  st.mistakes += 1;
-  st.streak = 0;
-  st.timeLeft = Math.max(0, st.timeLeft - 5);
-  st.wrong = { side, x, y, age: 0 };
-  st.shake = 0.28;
-  sound.wrong();
-  announce('Not that one. Minus five seconds.');
-}
+  next() {
+    if (!this.cleared && !this.atlasOpen) return;
+    if (this.sceneIdx < 5) this.gotoScene(this.sceneIdx + 1);
+    else this.showAtlas();
+  }
 
-function useHint() {
-  if (st.mode !== 'play' || st.hints <= 0) return;
-  const next = st.built.diffs.find((d) => !st.found.has(d.id));
-  if (!next) return;
-  st.hints -= 1;
-  st.hintId = next.id;
-  st.score = Math.max(0, st.score - 150);
-  sound.hint();
-  announce('Hint ring shown.');
-}
+  hint() {
+    if (this.hints <= 0 || this.cleared) { this.hud.toast('No hints left'); return; }
+    const i = this.built.diffs.findIndex((_, j) => !this.found.has(j));
+    if (i < 0) return;
+    this.hints--;
+    this.hintPulse = this.built.diffs[i];
+    sfx.hint();
+    this.syncHud();
+  }
 
-const game = {
-  st,
-  loadScene,
-  hover(x, y) {
-    for (const px of [PANEL.leftX, PANEL.rightX]) {
-      if (x >= px && x <= px + PANEL.w && y >= PANEL.y && y <= PANEL.y + PANEL.h) {
-        st.hoverAt = { x: x - px, y: y - PANEL.y };
-        if (st.lensOn) st.lensAt = st.hoverAt;
-        return;
+  toggleLens() {
+    this.lens = !this.lens;
+    this.syncHud();
+  }
+
+  showAtlas() {
+    this.atlasOpen = true;
+    const cards = SCENES.map((sc, i) => `
+      <button class="atlas-card" data-i="${i}" ${i >= this.unlocked ? 'disabled' : ''}>
+        <canvas width="220" height="150" data-thumb="${i}"></canvas>
+        <span>${i + 1}. ${sc.name}</span>
+        <span class="atlas-stars">${'★'.repeat(this.stars[i])}${'☆'.repeat(3 - this.stars[i])} · ${sc.diffs} diffs</span>
+      </button>`).join('');
+    this.hud.overlay(`
+      <div class="card wide">
+        <h2>Atlas of painted places</h2>
+        <div class="atlas-grid">${cards}</div>
+        <button id="closeAtlas">Back to the scene (A)</button>
+      </div>`);
+    this.hud.overlayEl.querySelectorAll('[data-thumb]').forEach(cv => {
+      const i = +cv.dataset.thumb;
+      const tmp = document.createElement('canvas');
+      tmp.width = PW; tmp.height = PH;
+      paintPanel(tmp.getContext('2d'), i, 0, buildScene(i));
+      cv.getContext('2d').drawImage(tmp, 0, 0, 220, 150);
+    });
+    this.hud.overlayEl.querySelectorAll('.atlas-card').forEach(b => {
+      b.onclick = () => this.gotoScene(+b.dataset.i);
+    });
+    this.hud.overlayEl.querySelector('#closeAtlas').onclick = () => {
+      this.atlasOpen = false;
+      this.hud.overlay(null);
+    };
+  }
+
+  frame(now) {
+    const dt = Math.min(.05, (now - this.last) / 1000);
+    this.last = now;
+    if (!this.frozen && !this.cleared && !this.atlasOpen && this.timeLeft > 0) {
+      const before = Math.ceil(this.timeLeft);
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (Math.ceil(this.timeLeft) !== before) {
+        if (this.timeLeft <= 10 && this.timeLeft > 0) sfx.tick();
+        this.syncHud();
+      }
+      if (this.timeLeft === 0) {
+        this.hud.toast('Time up — press A for the atlas, or pick a scene');
+        this.cleared = true;
+        this.hud.overlay(`
+          <div class="card"><h2>Time up</h2>
+          <p>${this.found.size} of ${this.built.diffs.length} found in ${SCENES[this.sceneIdx].name}</p>
+          <button id="retryBtn">Try again</button></div>`);
+        this.hud.overlayEl.querySelector('#retryBtn').onclick = () => this.gotoScene(this.sceneIdx);
       }
     }
-    st.hoverAt = null;
-  },
-  clickPanel,
-  clickElsewhere(x, y) {
-    if (st.mode === 'atlas') {
-      // atlas cards: 3 across, 2 down
-      const col = Math.floor((x - 55) / 400);
-      const row = Math.floor((y - 100) / 272);
-      const idx = row * 3 + col;
-      if (col >= 0 && col < 3 && row >= 0 && row < 2 && idx <= st.unlocked) {
-        loadScene(idx);
+    this.draw(now);
+    requestAnimationFrame(t => this.frame(t));
+  }
+
+  draw(now) {
+    const shake = now < this.shakeUntil ? Math.sin(now / 18) * 4 : 0;
+    this.hud.panels.forEach((canvas, side) => {
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.translate(shake, 0);
+      ctx.drawImage(this.base[side], 0, 0);
+      // Found markers: warm ring + check on both panels.
+      for (const i of this.found) {
+        const d = this.built.diffs[i];
+        ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(d.x, d.y, DIFF_R - 4, 0, 7); ctx.stroke();
+        ctx.strokeStyle = 'rgba(90,50,10,.65)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(d.x, d.y, DIFF_R - 1, 0, 7); ctx.stroke();
+        ctx.fillStyle = '#ffd98a';
+        ctx.beginPath(); ctx.arc(d.x + DIFF_R - 8, d.y - DIFF_R + 8, 11, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#5a320a'; ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(d.x + DIFF_R - 13, d.y - DIFF_R + 8);
+        ctx.lineTo(d.x + DIFF_R - 9, d.y - DIFF_R + 12);
+        ctx.lineTo(d.x + DIFF_R - 3, d.y - DIFF_R + 3);
+        ctx.stroke();
       }
-    }
-  },
-  button(key) {
-    if (key === 'hint') useHint();
-    if (key === 'lens') { st.lensOn = !st.lensOn; if (st.hoverAt) st.lensAt = st.hoverAt; }
-    if (key === 'atlas') st.mode = st.mode === 'atlas' ? 'play' : 'atlas';
-  },
-  key(k) {
-    const step = 26;
-    if (k.startsWith('Arrow')) st.reticleOn = true;
-    if (k === 'ArrowLeft') st.reticle.x = Math.max(10, st.reticle.x - step);
-    else if (k === 'ArrowRight') st.reticle.x = Math.min(PANEL.w - 10, st.reticle.x + step);
-    else if (k === 'ArrowUp') st.reticle.y = Math.max(10, st.reticle.y - step);
-    else if (k === 'ArrowDown') st.reticle.y = Math.min(PANEL.h - 10, st.reticle.y + step);
-    else if (k === 'Enter' || k === ' ') {
-      if (st.mode === 'clear') {
-        if (st.sceneIndex < 5) loadScene(st.sceneIndex + 1);
-        else st.mode = 'atlas';
-      } else clickPanel(st.reticle.side, st.reticle.x, st.reticle.y);
-    }
-    else if (k === 'h' || k === 'H') useHint();
-    else if (k === 'l' || k === 'L') game.button('lens');
-    else if (k === 'p' || k === 'P' || k === 'Escape') {
-      if (st.mode === 'play') st.mode = 'paused';
-      else if (st.mode === 'paused') st.mode = 'play';
-    }
-    else if (k === 'r' || k === 'R') loadScene(st.sceneIndex);
-    else if (k === 'm' || k === 'M') announce(sound.toggleMute() ? 'Muted.' : 'Sound on.');
-    else if (k === 'a' || k === 'A') game.button('atlas');
-    else if (/^[1-6]$/.test(k)) {
-      const idx = Number(k) - 1;
-      if (idx <= st.unlocked) loadScene(idx);
-    }
-    if (st.lensOn) st.lensAt = { x: st.reticle.x, y: st.reticle.y };
-  },
-};
-
-function drawReticle() {
-  const px = st.reticle.side === 0 ? PANEL.leftX : PANEL.rightX;
-  ctx.save();
-  ctx.strokeStyle = 'rgba(123,241,211,0.9)'; ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(px + st.reticle.x, PANEL.y + st.reticle.y, 17, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(px + st.reticle.x - 24, PANEL.y + st.reticle.y);
-  ctx.lineTo(px + st.reticle.x - 8, PANEL.y + st.reticle.y);
-  ctx.moveTo(px + st.reticle.x + 8, PANEL.y + st.reticle.y);
-  ctx.lineTo(px + st.reticle.x + 24, PANEL.y + st.reticle.y);
-  ctx.stroke();
-  ctx.restore();
+      // Hint pulse.
+      if (this.hintPulse) {
+        const d = this.hintPulse, p = .5 + .5 * Math.sin(now / 220);
+        ctx.strokeStyle = `rgba(255,240,190,${.45 + p * .5})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(d.x, d.y, DIFF_R + 4 + p * 7, 0, 7); ctx.stroke();
+      }
+      // Twin lens: 1.8x magnifier at the shared cursor, both panels.
+      if (this.lens) {
+        const { x, y } = this.cursor, R = 74, Z = 1.8;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.clip();
+        ctx.drawImage(this.base[side],
+          x - R / Z, y - R / Z, 2 * R / Z, 2 * R / Z, x - R, y - R, 2 * R, 2 * R);
+        ctx.restore();
+        ctx.strokeStyle = '#f2d9a0'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
+        ctx.strokeStyle = 'rgba(90,50,10,.7)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(x, y, R + 3, 0, 7); ctx.stroke();
+      }
+      // Keyboard / pointer cursor.
+      ctx.strokeStyle = 'rgba(255,246,224,.9)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(this.cursor.x, this.cursor.y, 13, 0, 7); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(this.cursor.x - 19, this.cursor.y); ctx.lineTo(this.cursor.x - 7, this.cursor.y);
+      ctx.moveTo(this.cursor.x + 7, this.cursor.y); ctx.lineTo(this.cursor.x + 19, this.cursor.y);
+      ctx.moveTo(this.cursor.x, this.cursor.y - 19); ctx.lineTo(this.cursor.x, this.cursor.y - 7);
+      ctx.moveTo(this.cursor.x, this.cursor.y + 7); ctx.lineTo(this.cursor.x, this.cursor.y + 19);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
 }
 
-function draw() {
-  ctx.save();
-  if (st.shake > 0) {
-    const m = st.shake * 14;
-    ctx.translate(Math.sin(st.time * 70) * m, Math.cos(st.time * 63) * m * 0.6);
-  }
-  if (st.mode === 'atlas') {
-    drawAtlas(ctx, st);
-    ctx.restore();
-    return;
-  }
-  drawBackdrop(ctx);
-  drawPanel(ctx, st.built, 0, PANEL.leftX, PANEL.y, st);
-  drawPanel(ctx, st.built, 1, PANEL.rightX, PANEL.y, st);
-  if (st.lensOn) drawLens(ctx, st.built, st.lensAt.x, st.lensAt.y, st);
-  // sparkles from the last find
-  ctx.fillStyle = '#ffd166';
-  for (const s of st.sparkles) {
-    ctx.globalAlpha = Math.max(0, 1 - s.age * 1.6);
-    ctx.beginPath(); ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  drawHud(ctx, st);
-  if (st.mode === 'play' && st.reticleOn) drawReticle();
-  if (st.mode === 'paused' || st.mode === 'clear' || st.mode === 'timeup') {
-    drawOverlay(ctx, st);
-  }
-  ctx.restore();
-}
-
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  st.time += dt;
-  if (st.mode === 'play' && !st.staged) {
-    st.timeLeft -= dt;
-    const sec = Math.ceil(st.timeLeft);
-    if (sec <= 10 && sec > 0 && sec !== st.lastTickSec) {
-      st.lastTickSec = sec; sound.tick();
-    }
-    if (st.timeLeft <= 0) {
-      st.timeLeft = 0; st.mode = 'timeup'; sound.fail();
-      announce('Time up.');
-    }
-  }
-  if (st.wrong) { st.wrong.age += dt; if (st.wrong.age > 0.7) st.wrong = null; }
-  if (st.pop) { st.pop.age += dt; if (st.pop.age > 0.6) st.pop = null; }
-  if (st.shake > 0) st.shake -= dt;
-  st.sparkles = st.sparkles.filter((s) => (s.age += dt) < 0.65);
-  for (const s of st.sparkles) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 130 * dt; }
-  draw();
-  requestAnimationFrame(frame);
-}
-
-// Fit the 1280x720 stage into the window, letterboxed.
-function fit() {
-  const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
-  canvas.style.width = `${W * scale}px`;
-  canvas.style.height = `${H * scale}px`;
-  canvas.style.left = `${(window.innerWidth - W * scale) / 2}px`;
-  canvas.style.top = `${(window.innerHeight - H * scale) / 2}px`;
-  canvas.style.position = 'fixed';
-}
-window.addEventListener('resize', fit);
-fit();
-
-loadScene(0);
-attachInput(canvas, game);
-const shot = new URLSearchParams(location.search).get('shot');
-if (shot) stageShot(game, shot);
-window.__curio = game; // playtest handle
-requestAnimationFrame(frame);
+window.game = new Game(document.getElementById('app'));
